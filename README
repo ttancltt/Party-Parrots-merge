@@ -1,0 +1,68 @@
+
+# Parrot Merge Game
+
+A local multiplayer-friendly merge game built with **Python (Flask)** and **HTML5/CSS3/JavaScript**, featuring 269 animated `.gif` parrot sprites (`1.gif` through `269.gif`).
+The game features local wifi connection that every player need to be on the same wifi with the server .
+---
+
+## Features
+
+* **Unique Phone Account Management:** Register new accounts or log in using a unique phone number, player name, and face avatar (with live camera capture or mobile camera/file upload fallback over HTTP).
+* **Daily Play Limit & Gift Parrot:** Up to **3 plays per day** per phone number. Each match generates a 10-parrot sequence (`index 0` to `index 9`), where `sequence[0]` is granted as the opening gift parrot.
+* **Snail-Like Creeping & Vertical Flip:** Parrots creep rhythmically across an ASCII-grass canvas (`#FFF3E3` background with `#B7B09E`, `#CFC6B1`, `#DED6C1`, `#EBE2CC` grass tufts), wandering randomly and flipping around the vertical axis (`rotateY`) only (never flipping along the X axis).
+* **Surprise Unlocks & Merge Progression:** Up to **12 parrots** can appear on the field at once. Click **+ New parrot** to drop an `index 0` parrot. Merge two matching parrots (`index k` + `index k` -> `index k+1`) to earn points ($2^{k+1}$). Ununlocked slots remain hidden (`?`) until discovered.
+* **Cumulative Scoring & Leaderboard:** Real-time unlock updates, cumulative score tracking across matches, search by name or phone number, a preview of up to 10 acquired parrots per card, and a **View more** modal for full collections. Player progress is stored locally in `db.json` (recording `acquired` parrots without storing `unacquired` lists).
+
+---
+
+## Project Structure
+
+```text
+parrot_game/
+├── app.py
+├── db.json              # Auto-generated local database
+├── README.md
+├── parrots/
+│   └── hd/
+│       ├── 1.gif
+│       ├── 2.gif
+│       └── ... (269.gif)
+└── templates/
+    └── index.html
+
+```
+
+---
+
+## How to Run
+
+After cloning the repository, run either:
+
+```bash
+python3 app.py
+```
+
+or:
+
+```bash
+./startup.sh
+```
+
+The first run automatically creates `.venv`, installs `requirements.txt`, and starts the
+server. The application is then available at `http://127.0.0.1:5000`.
+
+To verify that sprite files `1.gif` through `269.gif` are in place:
+```bash
+ls parrots/hd/*.gif | wc -l
+```
+
+---
+
+## Credits & Licenses
+
+* **Original Party Parrot GIF:** Created by Geiger Powell (as reported by [Mashable](https://mashable.com/article/party-parrot-creator/)), with permission granted for unlimited use and adaptation.
+* **`parrot.svg` & `parrotdad.gif`:** Copyright 2016 John Hobbs, licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0)](http://creativecommons.org/licenses/by-sa/4.0/).
+* **Party Blob:** Licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.html), available at [blobs.gg](https://blobs.gg/).
+* **HTML / CSS / JS Code (excluding parrot images):** Licensed under the [MIT License](https://opensource.org/licenses/MIT).
+
+```

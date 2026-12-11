@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parrot Merge Game</title>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { margin: 0; background: #2c2825; color: #3a332c; display: flex; justify-content: center; min-height: 100vh; }
+  .app-container { width: 100%; max-width: 520px; background: #FFF3E3; min-height: 100vh; display: flex; flex-direction: column; box-shadow: 0 0 25px rgba(0,0,0,0.4); position: relative; }
+  header { background: #e8dac3; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #CFC6B1; }
+  header h1 { margin: 0; font-size: 18px; color: #4a4238; }
+  .nav-btns button { background: #4a4238; color: #FFF3E3; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-left: 4px; }
+  .nav-btns button.active { background: #d97724; }
+  .nav-btns button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .screen { display: none; padding: 16px; flex: 1; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  /* Auth Switcher */
+  .auth-switch { display: flex; gap: 8px; margin-bottom: 14px; }
+  .auth-switch button { flex: 1; padding: 10px; border: 1px solid #B7B09E; background: #f5ead8; color: #4a4238; font-weight: bold; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .auth-switch button.active { background: #d97724; color: #fff; border-color: #d97724; }
+  .auth-panel { display: none; }
+  .auth-panel.active { display: block; }
+
+  /* QR & Forms */
+  .qr-box { text-align: center; background: #fffaf2; padding: 12px; border-radius: 10px; border: 1px solid #DED6C1; margin-bottom: 14px; }
+  .qr-box img { width: 120px; height: 120px; border-radius: 6px; }
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 14px; }
+  .form-group input { width: 100%; padding: 10px; border: 1px solid #B7B09E; border-radius: 8px; background: #fff; font-size: 15px; }
+  .camera-box { display: flex; flex-direction: column; align-items: center; background: #EBE2CC; padding: 12px; border-radius: 10px; margin-bottom: 12px; }
+  video, #avatarPreview, #accAvatarPreview { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; border: 3px solid #B7B09E; background: #e6dcc8; }
+  .btn-primary { background: #d97724; color: #fff; border: none; padding: 12px; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 6px; }
+  .btn-secondary { background: #6e6559; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-top: 8px; font-size: 13px; }
+  .btn-danger { background: #a8382b; color: #fff; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; width: 100%; margin-top: 10px; }
+  .upload-btn { display: inline-block; background: #4a4238; color: #FFF3E3; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 8px; }
+
+  /* Account Card */
+  .account-summary { background: #fffaf2; border: 1px solid #CFC6B1; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .account-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed #DED6C1; }
+  .account-row:last-child { border-bottom: none; }
+
+  /* Game Canvas */
+  .hud { display: flex; justify-content: space-between; align-items: center; background: #EBE2CC; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
+  .hud-player { display: flex; align-items: center; gap: 8px; }
+  .hud-player img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid #B7B09E; }
+  .sequence-bar { display: flex; gap: 4px; overflow-x: auto; padding: 6px; background: #f5ead8; border-radius: 8px; margin-bottom: 10px; border: 1px solid #DED6C1; }
+  .seq-item { text-align: center; min-width: 44px; padding: 4px; border-radius: 6px; background: #fff; border: 1px solid #CFC6B1; opacity: 0.65; }
+  .seq-item.unlocked { opacity: 1; border-color: #d97724; background: #fff7eb; }
+  .seq-item img { width: 28px; height: 28px; display: block; margin: 0 auto; }
+  .seq-mystery { width: 28px; height: 28px; line-height: 28px; margin: 0 auto; font-weight: bold; color: #8c8275; background: #ebe2cc; border-radius: 50%; font-size: 13px; }
+  .seq-item span { font-size: 10px; font-weight: bold; display: block; margin-top: 2px; }
+
+  .arena-wrapper { position: relative; width: 100%; height: 420px; border: 2px solid #B7B09E; border-radius: 12px; overflow: hidden; background: #FFF3E3; touch-action: none; }
+  #bgCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+  #parrotLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; }
+  .parrot-entity { position: absolute; width: 58px; height: 58px; transform: translate(-50%, -50%); cursor: grab; user-select: none; text-align: center; will-change: left, top; perspective: 240px; }
+  .parrot-entity img { width: 52px; height: 52px; pointer-events: none; display: block; margin: 3px auto; transform-style: preserve-3d; transition: transform 0.12s linear; }
+  .parrot-badge { position: absolute; bottom: -2px; right: 2px; background: rgba(74, 66, 56, 0.85); color: #FFF3E3; font-size: 10px; padding: 1px 5px; border-radius: 8px; font-weight: bold; pointer-events: none; }
+  .parrot-entity.selected { filter: drop-shadow(0 0 8px #d97724); }
+
+  .controls { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 10px; }
+  .btn-spawn { flex: 1; background: #2e8b57; color: #fff; border: none; padding: 12px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+  .btn-spawn:disabled { background: #B7B09E; cursor: not-allowed; }
+
+  /* Modals */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none; justify-content: center; align-items: center; z-index: 100; padding: 16px; }
+  .modal-backdrop.active { display: flex; }
+  .modal-card { background: #FFF3E3; border: 3px solid #B7B09E; border-radius: 14px; padding: 20px; max-width: 360px; width: 100%; text-align: center; }
+  .modal-card img { width: 96px; height: 96px; margin: 10px auto; display: block; }
+
+  /* Leaderboard */
+  .search-input { width: 100%; padding: 10px; border: 1px solid #B7B09E; border-radius: 8px; margin-bottom: 12px; font-size: 14px; }
+  .lb-card { background: #fffaf2; border: 1px solid #CFC6B1; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .lb-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .lb-header img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid #d97724; }
+  .lb-rank { font-weight: bold; color: #d97724; font-size: 16px; }
+  .lb-sprites { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .lb-sprites img { width: 34px; height: 34px; background: #FFF3E3; border-radius: 6px; border: 1px solid #DED6C1; padding: 2px; }
+  .btn-more { background: #EBE2CC; border: 1px solid #B7B09E; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+  <header>
+    <h1>🦜 Parrot Merge</h1>
+    <div class="nav-btns">
+      <button id="tabAuth" class="active" onclick="switchScreen('authScreen')">Account</button>
+      <button id="tabGame" onclick="switchScreen('gameScreen')" disabled>Play</button>
+      <button id="tabLeaderboard" onclick="loadLeaderboard()">Leaderboard</button>
+    </div>
+  </header>
+
+  <!-- SCREEN 1: ACCOUNT (REGISTER / LOGIN / MANAGE) -->
+  <div id="authScreen" class="screen active">
+    <div class="qr-box">
+      <div style="font-size:13px; margin-bottom:6px; font-weight:600;">Scan QR code to join on your phone</div>
+      <img src="data:image/png;base64,{{ qr_b64 }}" alt="QR Code">
+      <div style="font-size:11px; color:#6e6559; margin-top:4px;">{{ game_url }}</div>
+    </div>
+
+    <!-- Logged-in Account Management Box -->
+    <div id="loggedInPanel" class="account-summary" style="display:none;">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+        <img id="accAvatarPreview" src="" alt="Account Avatar" style="width:64px; height:64px;">
+        <div>
+          <div style="font-size:12px; color:#6e6559;">Signed in as</div>
+          <div id="accDisplayName" style="font-size:17px; font-weight:bold;"></div>
+          <div id="accDisplayPhone" style="font-size:13px; color:#6e6559;"></div>
+        </div>
+      </div>
+      <div class="account-row"><span>Plays Left Today</span><b id="accPlaysLeft">0/3</b></div>
+      <div class="account-row"><span>Cumulative Score</span><b id="accTotalScore">0</b></div>
+      <div class="account-row"><span>Unlocked Parrots</span><b id="accUnlockedCount">0</b></div>
+
+      <div class="form-group" style="margin-top:10px;">
+        <label>Update Display Name</label>
+        <input type="text" id="updateNameInput" placeholder="Enter new name">
+      </div>
+      <label class="upload-btn" for="updateAvatarFile">📷 Update Face Photo</label>
+      <input type="file" id="updateAvatarFile" accept="image/*" capture="user" style="display:none;" onchange="handleUpdateAvatar(event)">
+      <button class="btn-primary" onclick="updateAccountProfile()">Save Account Changes</button>
+      <button class="btn-secondary" style="width:100%;" onclick="switchScreen('gameScreen')">Back to Game Arena</button>
+      <button class="btn-danger" onclick="logoutAccount()">Log Out / Switch Phone</button>
+    </div>
+
+    <!-- Register / Login Window -->
+    <div id="authFormsPanel">
+      <div class="auth-switch">
+        <button id="btnModeRegister" class="active" onclick="setAuthMode('register')">Register</button>
+        <button id="btnModeLogin" onclick="setAuthMode('login')">Login</button>
+      </div>
+
+      <!-- REGISTER FORM -->
+      <div id="registerForm" class="auth-panel active">
+        <div class="form-group">
+          <label>Unique Phone Number</label>
+          <input type="tel" id="regPhone" placeholder="e.g. +1 555 234 5678">
+        </div>
+        <div class="form-group">
+          <label>Player Name</label>
+          <input type="text" id="regName" placeholder="e.g. Alex Morgan">
+        </div>
+
+        <div class="camera-box">
+          <video id="cameraStream" autoplay playsinline style="display:none;"></video>
+          <img id="avatarPreview" style="display:none;" alt="Avatar">
+          <canvas id="captureCanvas" width="200" height="200" style="display:none;"></canvas>
+
+          <div id="liveCameraControls" style="display:none;">
+            <button type="button" class="btn-secondary" id="btnCapture" onclick="captureFace()">📸 Capture Face</button>
+          </div>
+
+          <label class="upload-btn" id="uploadLabel" for="fallbackFile">📷 Take / Choose Face Photo</label>
+          <input type="file" id="fallbackFile" accept="image/*" capture="user" style="display:none;" onchange="handleFileUpload(event)">
+          <button type="button" class="btn-secondary" id="btnRetake" style="display:none;" onclick="retakeFace()">🔄 Retake Photo</button>
+        </div>
+
+        <button class="btn-primary" onclick="submitRegister()">Create Account & Start Play</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <div id="loginForm" class="auth-panel">
+        <div class="form-group">
+          <label>Registered Phone Number</label>
+          <input type="tel" id="loginPhone" placeholder="Enter your registered phone number">
+        </div>
+        <div class="form-group">
+          <label>Player Name (Optional)</label>
+          <input type="text" id="loginName" placeholder="Leave blank to keep saved name">
+        </div>
+        <button class="btn-primary" onclick="submitLogin()">Login & Start Play</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: GAME ARENA -->
+  <div id="gameScreen" class="screen">
+    <div class="hud">
+      <div class="hud-player">
+        <img id="hudAvatar" src="" alt="Player Avatar">
+        <div>
+          <div id="hudName" style="font-weight:bold;"></div>
+          <div style="font-size:11px; color:#6e6559;">Plays left today: <b id="hudPlays">3</b>/3</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px;">Match / Total Score</div>
+        <div><span id="hudScore" style="font-size:18px; font-weight:bold; color:#d97724;">0</span> <small style="color:#6e6559;">(Total: <b id="hudTotalScore">0</b>)</small></div>
+      </div>
+    </div>
+
+    <div class="sequence-bar" id="sequenceBar"></div>
+
+    <div class="arena-wrapper" id="arena">
+      <canvas id="bgCanvas"></canvas>
+      <div id="parrotLayer"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-spawn" id="btnNewParrot" onclick="spawnParrot(0)">+ New parrot (<span id="countText">0</span>/14)</button>
+    </div>
+    <div style="font-size:12px; color:#6e6559; text-align:center; margin-top:6px;">
+      Drag two matching parrots together (or tap two in a row) to merge! Reach Index 5 to win.
+    </div>
+  </div>
+
+
+  <!-- SCREEN 3: LEADERBOARD -->
+  <div id="leaderboardScreen" class="screen">
+    <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search player by name or phone..." oninput="loadLeaderboard()">
+    <div id="leaderboardList"></div>
+  </div>
+  <footer style="font-size: 12px; color: #6e6559; padding: 12px 16px; border-top: 1px solid #DED6C1;">
+  <div>
+    <strong>Credits &amp; Licenses:</strong>
+    Original Party Parrot GIF by Geiger Powell (unlimited use and adaptation permitted, as noted by
+    <a href="https://mashable.com/article/party-parrot-creator/" target="_blank" rel="noopener">Mashable</a>).
+    <code>parrot.svg</code> and <code>parrotdad.gif</code> &copy; 2016 John Hobbs, licensed under
+    <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
+    Party Blob licensed under
+    <a href="https://www.apache.org/licenses/LICENSE-2.0.html" target="_blank" rel="noopener">Apache License 2.0</a>
+    (<a href="https://blobs.gg/" target="_blank" rel="noopener">blobs.gg</a>).
+    Non-parrot HTML/CSS/JS code licensed under
+    <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT License</a>.
+  </div>
+</footer>
+</div>
+
+<!-- GIFT MODAL -->
+<div class="modal-backdrop" id="giftModal">
+  <div class="modal-card">
+    <h3 style="margin-top:0; color:#d97724;">🎁 Welcome!</h3>
+    <p id="giftText" style="font-size:14px;"></p>
+    <img id="giftImg" src="" alt="Gift Parrot">
+    <button class="btn-primary" onclick="closeModal('giftModal')">Enter Arena</button>
+  </div>
+</div>
+
+<!-- NEW PARROT UNLOCK MODAL -->
+<div class="modal-backdrop" id="unlockModal">
+  <div class="modal-card">
+    <h3 style="margin-top:0; color:#2e8b57;">🎉 Surprise Unlocked!</h3>
+    <p style="font-size:14px;">You discovered a new parrot at Index <b id="unlockIdx"></b>!</p>
+    <img id="unlockImg" src="" alt="New Parrot">
+    <div id="unlockPoints" style="font-weight:bold; color:#d97724; margin-bottom:10px;"></div>
+    <button class="btn-primary" onclick="closeModal('unlockModal')">Continue</button>
+  </div>
+</div>
+
+<!-- WIN MODAL -->
+<div class="modal-backdrop" id="winModal">
+  <div class="modal-card">
+    <h2 style="margin-top:0; color:#d97724;">🏆 YOU WIN!</h2>
+    <p style="font-size:14px;">You merged the ultimate parrot at Index 5!</p>
+    <img id="winImg" src="" alt="Win Parrot">
+    <p style="font-size:12px; color:#6e6559;">All 6 parrots from this match and your cumulative score have been saved.</p>
+    <button class="btn-primary" onclick="closeModal('winModal'); loadLeaderboard();">View Leaderboard</button>
+  </div>
+</div>
+
+<!-- FULL COLLECTION MODAL -->
+<div class="modal-backdrop" id="collectionModal">
+  <div class="modal-card" style="max-width:420px;">
+    <h3 id="colTitle" style="margin-top:0;">Parrot Collection</h3>
+    <div id="colGrid" style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-height:300px; overflow-y:auto; padding:8px;"></div>
+    <button class="btn-secondary" onclick="closeModal('collectionModal')">Close</button>
+  </div>
+</div>
+
+<script>
+  let avatarDataUrl = "";
+  let updatedAvatarDataUrl = "";
+  let currentPlayer = null;
+  let sequence = [];
+  let parrotsOnField = [];
+  let unlockedInMatch = new Set();
+  let matchScore = 0;
+  let syncedScore = 0;
+  let selectedUid = null;
+  let uidCounter = 1;
+  let gameWon = false;
+  let animFrameId = null;
+  let liveCameraReady = false;
+
+  function setAuthMode(mode) {
+    document.getElementById('btnModeRegister').classList.toggle('active', mode === 'register');
+    document.getElementById('btnModeLogin').classList.toggle('active', mode === 'login');
+    document.getElementById('registerForm').classList.toggle('active', mode === 'register');
+    document.getElementById('loginForm').classList.toggle('active', mode === 'login');
+  }
+
+  function refreshAccountPanel() {
+    const loggedInPanel = document.getElementById('loggedInPanel');
+    const authFormsPanel = document.getElementById('authFormsPanel');
+    if (!currentPlayer) {
+      loggedInPanel.style.display = 'none';
+      authFormsPanel.style.display = 'block';
+      return;
+    }
+    loggedInPanel.style.display = 'block';
+    authFormsPanel.style.display = 'none';
+    document.getElementById('accAvatarPreview').src = currentPlayer.avatar;
+    document.getElementById('accDisplayName').innerText = currentPlayer.name;
+    document.getElementById('accDisplayPhone').innerText = `Phone: ${currentPlayer.phone}`;
+    document.getElementById('accPlaysLeft').innerText = `${currentPlayer.plays_left}/3`;
+    document.getElementById('accTotalScore').innerText = currentPlayer.total_score || 0;
+    document.getElementById('accUnlockedCount').innerText = (currentPlayer.acquired || []).length;
+    document.getElementById('updateNameInput').value = currentPlayer.name;
+    updatedAvatarDataUrl = "";
+  }
+
+  function logoutAccount() {
+    currentPlayer = null;
+    avatarDataUrl = "";
+    retakeFace();
+    refreshAccountPanel();
+  }
+
+  async function updateAccountProfile() {
+    if (!currentPlayer) return;
+    const newName = document.getElementById('updateNameInput').value.trim();
+    if (!newName) {
+      alert("Name cannot be empty.");
+      return;
+    }
+    const res = await fetch('/api/account/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: currentPlayer.phone,
+        name: newName,
+        avatar: updatedAvatarDataUrl || currentPlayer.avatar
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "Failed to update profile.");
+      return;
+    }
+    currentPlayer = { ...currentPlayer, ...data.player };
+    document.getElementById('hudName').innerText = currentPlayer.name;
+    document.getElementById('hudAvatar').src = currentPlayer.avatar;
+    refreshAccountPanel();
+    alert("Account updated!");
+  }
+
+  function handleUpdateAvatar(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const img = new Image();
+      img.onload = function() {
+        const canvas = document.getElementById('captureCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 200, 200);
+        updatedAvatarDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        document.getElementById('accAvatarPreview').src = updatedAvatarDataUrl;
+      };
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function initCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      const video = document.getElementById('cameraStream');
+      video.srcObject = stream;
+      video.style.display = 'block';
+      document.getElementById('liveCameraControls').style.display = 'block';
+      document.getElementById('uploadLabel').style.display = 'none';
+      liveCameraReady = true;
+    } catch (e) {
+      liveCameraReady = false;
+    }
+  }
+  initCamera();
+
+  function captureFace() {
+    if (!liveCameraReady) return;
+    const video = document.getElementById('cameraStream');
+    const canvas = document.getElementById('captureCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, 200, 200);
+    avatarDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    showPreview(avatarDataUrl);
+  }
+
+  function handleFileUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const img = new Image();
+      img.onload = function() {
+        const canvas = document.getElementById('captureCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 200, 200);
+        avatarDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        showPreview(avatarDataUrl);
+      };
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function showPreview(src) {
+    document.getElementById('cameraStream').style.display = 'none';
+    document.getElementById('liveCameraControls').style.display = 'none';
+    document.getElementById('uploadLabel').style.display = 'none';
+    const prev = document.getElementById('avatarPreview');
+    prev.src = src;
+    prev.style.display = 'block';
+    document.getElementById('btnRetake').style.display = 'inline-block';
+  }
+
+  function retakeFace() {
+    avatarDataUrl = "";
+    document.getElementById('avatarPreview').style.display = 'none';
+    document.getElementById('btnRetake').style.display = 'none';
+    if (liveCameraReady) {
+      document.getElementById('cameraStream').style.display = 'block';
+      document.getElementById('liveCameraControls').style.display = 'block';
+    } else {
+      document.getElementById('uploadLabel').style.display = 'inline-block';
+    }
+  }
+
+  async function submitRegister() {
+    const phone = document.getElementById('regPhone').value.trim();
+    const name = document.getElementById('regName').value.trim();
+    if (!phone || !name || !avatarDataUrl) {
+      alert("Please enter your unique phone number, name, and face photo!");
+      return;
+    }
+
+    const res = await fetch('/api/account/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, name, avatar: avatarDataUrl })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "Registration error.");
+      return;
+    }
+
+    onSessionStarted(data);
+  }
+
+  async function submitLogin() {
+    const phone = document.getElementById('loginPhone').value.trim();
+    const name = document.getElementById('loginName').value.trim();
+    if (!phone) {
+      alert("Please enter your registered phone number!");
+      return;
+    }
+
+    const res = await fetch('/api/account/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, name })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "Login error.");
+      return;
+    }
+
+    onSessionStarted(data);
+  }
+
+  function onSessionStarted(data) {
+    currentPlayer = data.player;
+    sequence = data.sequence;
+    refreshAccountPanel();
+
+    const giftId = sequence[0];
+    document.getElementById('giftText').innerText = `Welcome, ${currentPlayer.name}! You received gift parrot #${giftId}.`;
+    document.getElementById('giftImg').src = `/sprites/${giftId}.gif`;
+    document.getElementById('giftModal').classList.add('active');
+
+    setupNewGame();
+  }
+
+  function setupNewGame() {
+    document.getElementById('tabGame').disabled = false;
+    switchScreen('gameScreen');
+
+    document.getElementById('hudAvatar').src = currentPlayer.avatar;
+    document.getElementById('hudName').innerText = currentPlayer.name;
+    document.getElementById('hudPlays').innerText = currentPlayer.plays_left;
+    document.getElementById('hudTotalScore').innerText = currentPlayer.total_score || 0;
+
+    matchScore = 0;
+    syncedScore = 0;
+    gameWon = false;
+    selectedUid = null;
+    parrotsOnField = [];
+    unlockedInMatch = new Set([0]);
+    document.getElementById('hudScore').innerText = "0";
+    document.getElementById('parrotLayer').innerHTML = "";
+
+    drawAsciiGrassBackground();
+    renderSequenceBar();
+    startMovementLoop();
+
+    spawnParrot(0);
+  }
+
+  function drawAsciiGrassBackground() {
+    const arena = document.getElementById('arena');
+    const canvas = document.getElementById('bgCanvas');
+    canvas.width = arena.clientWidth;
+    canvas.height = arena.clientHeight;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#FFF3E3';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const grassColors = ['#B7B09E', '#CFC6B1', '#DED6C1', '#EBE2CC'];
+    const grassTufts = ['\\|/', 'wWv', '.,;', 'vVv', '.;.', '\\|/'];
+    ctx.font = 'bold 14px monospace';
+
+    for (let i = 0; i < 65; i++) {
+      ctx.fillStyle = grassColors[Math.floor(Math.random() * grassColors.length)];
+      const tuft = grassTufts[Math.floor(Math.random() * grassTufts.length)];
+      const x = Math.random() * (canvas.width - 30) + 10;
+      const y = Math.random() * (canvas.height - 20) + 15;
+      ctx.fillText(tuft, x, y);
+    }
+  }
+
+  function renderSequenceBar() {
+    const bar = document.getElementById('sequenceBar');
+    bar.innerHTML = "";
+    sequence.slice(0, 6).forEach((id, idx) => {
+      const div = document.createElement('div');
+      const isUnlocked = unlockedInMatch.has(idx);
+      div.className = 'seq-item' + (isUnlocked ? ' unlocked' : '');
+      if (isUnlocked) {
+        div.innerHTML = `<img src="/sprites/${id}.gif"><span>Idx ${idx}</span>`;
+      } else {
+        div.innerHTML = `<div class="seq-mystery">?</div><span>Idx ${idx}</span>`;
+      }
+      bar.appendChild(div);
+    });
+  }
+
+  function createRandomVelocity() {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.2 + Math.random() * 0.22;
+    return {
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed
+    };
+  }
+
+  function spawnParrot(index) {
+    if (gameWon) return;
+    if (parrotsOnField.length >= 14) {
+      alert("Maximum of 14 parrots on the field reached! Merge some first.");
+      return;
+    }
+
+    const arena = document.getElementById('arena');
+    const targetX = Math.random() * (arena.clientWidth - 80) + 40;
+    const targetY = Math.random() * (arena.clientHeight - 100) + 60;
+    const spriteId = sequence[index];
+    const vel = createRandomVelocity();
+
+    const el = document.createElement('div');
+    el.className = 'parrot-entity';
+    el.innerHTML = `<img src="/sprites/${spriteId}.gif"><span class="parrot-badge">${index}</span>`;
+    el.style.left = targetX + 'px';
+    el.style.top = '-40px';
+    document.getElementById('parrotLayer').appendChild(el);
+
+    const imgEl = el.querySelector('img');
+    const entity = {
+      uid: uidCounter++,
+      index,
+      x: targetX,
+      y: -40,
+      targetY,
+      vx: vel.vx,
+      vy: vel.vy,
+      phase: Math.random() * Math.PI * 2,
+      flipY: Math.random() < 0.35 ? -1 : 1,
+      isDropping: true,
+      isDragging: false,
+      el,
+      imgEl
+    };
+    parrotsOnField.push(entity);
+    updateSpawnButton();
+    attachInteraction(entity);
+  }
+
+  function startMovementLoop() {
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+
+    let lastDirectionChange = Date.now();
+
+    function step() {
+      const arena = document.getElementById('arena');
+      const width = arena.clientWidth || 460;
+      const height = arena.clientHeight || 420;
+      const now = Date.now();
+
+      if (now - lastDirectionChange > 1800) {
+        lastDirectionChange = now;
+        parrotsOnField.forEach(p => {
+          if (!p.isDragging && !p.isDropping && Math.random() < 0.65) {
+            const vel = createRandomVelocity();
+            p.vx = vel.vx;
+            p.vy = vel.vy;
+            if (Math.random() < 0.45) {
+              p.flipY *= -1;
+            }
+          }
+        });
+      }
+
+      parrotsOnField.forEach(p => {
+        if (p.isDragging) return;
+
+        if (p.isDropping) {
+          p.y += 6.5;
+          if (p.y >= p.targetY) {
+            p.y = p.targetY;
+            p.isDropping = false;
+          }
+        } else {
+          p.phase += 0.055;
+          const inchFactor = 0.55 + 0.65 * (0.5 + 0.5 * Math.sin(p.phase));
+          const waveOffset = Math.sin(p.phase * 0.5) * 0.16;
+
+          p.x += p.vx * inchFactor;
+          p.y += (p.vy + waveOffset) * inchFactor;
+
+          if (p.x < 32) {
+            p.x = 32;
+            p.vx = Math.abs(p.vx);
+          } else if (p.x > width - 32) {
+            p.x = width - 32;
+            p.vx = -Math.abs(p.vx);
+          }
+
+          if (p.y < 32) {
+            p.y = 32;
+            p.vy = Math.abs(p.vy);
+            p.flipY *= -1;
+          } else if (p.y > height - 32) {
+            p.y = height - 32;
+            p.vy = -Math.abs(p.vy);
+            p.flipY *= -1;
+          }
+        }
+
+        p.el.style.left = p.x + 'px';
+        p.el.style.top = p.y + 'px';
+
+        const creepStretchX = 1 + 0.08 * Math.sin(p.phase);
+        const creepSquishY = 1 - 0.07 * Math.sin(p.phase);
+        const tiltDeg = Math.sin(p.phase) * 4;
+        const flipAngleY = p.flipY === -1 ? 180 : 0;
+
+        p.imgEl.style.transform = `rotateY(${flipAngleY}deg) scale(${creepStretchX}, ${creepSquishY}) rotate(${tiltDeg}deg)`;
+      });
+
+      animFrameId = requestAnimationFrame(step);
+    }
+
+    animFrameId = requestAnimationFrame(step);
+  }
+
+  function updateSpawnButton() {
+    const count = parrotsOnField.length;
+    document.getElementById('countText').innerText = count;
+    document.getElementById('btnNewParrot').disabled = (count >= 14 || gameWon);
+  }
+
+  function attachInteraction(entity) {
+    let startX, startY;
+
+    const onDown = (e) => {
+      if (gameWon) return;
+      const pt = e.touches ? e.touches[0] : e;
+      entity.isDragging = true;
+      entity.isDropping = false;
+      startX = pt.clientX;
+      startY = pt.clientY;
+      entity.el.style.zIndex = 20;
+    };
+
+    const onMove = (e) => {
+      if (!entity.isDragging) return;
+      e.preventDefault();
+      const pt = e.touches ? e.touches[0] : e;
+      const rect = document.getElementById('arena').getBoundingClientRect();
+      let nx = pt.clientX - rect.left;
+      let ny = pt.clientY - rect.top;
+      nx = Math.max(25, Math.min(rect.width - 25, nx));
+      ny = Math.max(25, Math.min(rect.height - 25, ny));
+      entity.x = nx;
+      entity.y = ny;
+      entity.el.style.left = nx + 'px';
+      entity.el.style.top = ny + 'px';
+    };
+
+    const onUp = (e) => {
+      if (!entity.isDragging) return;
+      entity.isDragging = false;
+      entity.el.style.zIndex = 2;
+
+      const pt = e.changedTouches ? e.changedTouches[0] : e;
+      const movedDist = Math.hypot(pt.clientX - startX, pt.clientY - startY);
+
+      const target = findMergeTarget(entity);
+      if (target) {
+        mergeParrots(entity, target);
+        return;
+      }
+
+      if (movedDist < 8) {
+        handleTapSelect(entity);
+      }
+    };
+
+    entity.el.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+
+    entity.el.addEventListener('touchstart', onDown, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+  }
+
+  function handleTapSelect(entity) {
+    if (selectedUid === null) {
+      selectedUid = entity.uid;
+      entity.el.classList.add('selected');
+    } else if (selectedUid === entity.uid) {
+      entity.el.classList.remove('selected');
+      selectedUid = null;
+    } else {
+      const first = parrotsOnField.find(p => p.uid === selectedUid);
+      if (first) first.el.classList.remove('selected');
+      selectedUid = null;
+      if (first && first.index === entity.index) {
+        mergeParrots(first, entity);
+      } else {
+        selectedUid = entity.uid;
+        entity.el.classList.add('selected');
+      }
+    }
+  }
+
+  function findMergeTarget(source) {
+    for (let other of parrotsOnField) {
+      if (other.uid !== source.uid && other.index === source.index) {
+        const dist = Math.hypot(other.x - source.x, other.y - source.y);
+        if (dist < 48) return other;
+      }
+    }
+    return null;
+  }
+
+  async function mergeParrots(p1, p2) {
+    const nextIndex = p1.index + 1;
+    if (nextIndex > 9) return;
+
+    const mergeX = p2.x;
+    const mergeY = p2.y;
+
+    p1.el.remove();
+    p2.el.remove();
+    parrotsOnField = parrotsOnField.filter(p => p.uid !== p1.uid && p.uid !== p2.uid);
+
+    const gainedPoints = Math.pow(2, nextIndex + 1);
+    matchScore += gainedPoints;
+    document.getElementById('hudScore').innerText = matchScore;
+
+    const spriteId = sequence[nextIndex];
+    const vel = createRandomVelocity();
+    const el = document.createElement('div');
+    el.className = 'parrot-entity';
+    el.innerHTML = `<img src="/sprites/${spriteId}.gif"><span class="parrot-badge">${nextIndex}</span>`;
+    el.style.left = mergeX + 'px';
+    el.style.top = mergeY + 'px';
+    document.getElementById('parrotLayer').appendChild(el);
+
+    const imgEl = el.querySelector('img');
+    const newEntity = {
+      uid: uidCounter++,
+      index: nextIndex,
+      x: mergeX,
+      y: mergeY,
+      vx: vel.vx,
+      vy: vel.vy,
+      phase: 0,
+      flipY: 1,
+      isDropping: false,
+      isDragging: false,
+      el,
+      imgEl
+    };
+    parrotsOnField.push(newEntity);
+    attachInteraction(newEntity);
+    updateSpawnButton();
+
+    if (!unlockedInMatch.has(nextIndex)) {
+      unlockedInMatch.add(nextIndex);
+      renderSequenceBar();
+
+      const unsyncedDelta = matchScore - syncedScore;
+      syncedScore = matchScore;
+
+      const unlockRes = await fetch('/api/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: currentPlayer.phone,
+          parrot_id: spriteId,
+          added_score: unsyncedDelta
+        })
+      });
+      const unlockData = await unlockRes.json();
+      if (unlockRes.ok) {
+        currentPlayer.acquired = unlockData.acquired;
+        currentPlayer.total_score = unlockData.total_score;
+        document.getElementById('hudTotalScore').innerText = currentPlayer.total_score;
+      }
+
+      if (nextIndex === 5) {
+        gameWon = true;
+        updateSpawnButton();
+        document.getElementById('winImg').src = `/sprites/${spriteId}.gif`;
+        document.getElementById('winModal').classList.add('active');
+
+        const res = await fetch('/api/match_complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: currentPlayer.phone,
+            sequence: sequence,
+            score: 0
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.record) {
+          currentPlayer.total_score = data.record.total_score;
+          currentPlayer.acquired = data.record.acquired;
+          document.getElementById('hudTotalScore').innerText = currentPlayer.total_score;
+        }
+      } else {
+        document.getElementById('unlockIdx').innerText = nextIndex;
+        document.getElementById('unlockImg').src = `/sprites/${spriteId}.gif`;
+        document.getElementById('unlockPoints').innerText = `+${gainedPoints} pts`;
+        document.getElementById('unlockModal').classList.add('active');
+      }
+    }
+  }
+
+  async function loadLeaderboard() {
+    switchScreen('leaderboardScreen');
+    const q = document.getElementById('searchInput').value;
+    const res = await fetch(`/api/leaderboard?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    const list = document.getElementById('leaderboardList');
+    list.innerHTML = "";
+
+    if (data.leaderboard.length === 0) {
+      list.innerHTML = "<p style='text-align:center; color:#6e6559;'>No matching players found.</p>";
+      return;
+    }
+
+    data.leaderboard.forEach((p, idx) => {
+      const card = document.createElement('div');
+      card.className = 'lb-card';
+
+      const previewIds = p.acquired.slice(0, 10);
+      let spritesHtml = previewIds.map(id => `<img src="/sprites/${id}.gif" title="Parrot #${id}">`).join('');
+      if (p.acquired.length > 10) {
+        spritesHtml += `<button class="btn-more" onclick='openFullCollection(${JSON.stringify(p.name)}, ${JSON.stringify(p.acquired)})'>View more (+${p.acquired.length - 10})</button>`;
+      }
+
+      card.innerHTML = `
+        <div class="lb-header">
+          <div class="lb-rank">#${idx + 1}</div>
+          <img src="${p.avatar}" alt="Avatar">
+          <div>
+            <div style="font-weight:bold;">${p.name}</div>
+            <div style="font-size:12px; color:#6e6559;">Unlocked: <b>${p.total_unlocked}</b> | Score: <b>${p.total_score}</b></div>
+          </div>
+        </div>
+        <div class="lb-sprites">${spritesHtml}</div>
+      `;
+      list.appendChild(card);
+    });
+  }
+
+  function openFullCollection(name, acquiredList) {
+    document.getElementById('colTitle').innerText = `${name}'s Parrot Collection (${acquiredList.length})`;
+    const grid = document.getElementById('colGrid');
+    grid.innerHTML = acquiredList.map(id => `
+      <div style="text-align:center; background:#fff; padding:4px; border-radius:6px; border:1px solid #CFC6B1;">
+        <img src="/sprites/${id}.gif" style="width:44px; height:44px; display:block;">
+        <span style="font-size:10px;">#${id}</span>
+      </div>
+    `).join('');
+    document.getElementById('collectionModal').classList.add('active');
+  }
+
+  function switchScreen(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.nav-btns button').forEach(b => b.classList.remove('active'));
+    document.getElementById(screenId).classList.add('active');
+    if (screenId === 'authScreen') {
+      document.getElementById('tabAuth').classList.add('active');
+      refreshAccountPanel();
+    }
+    if (screenId === 'gameScreen') {
+      document.getElementById('tabGame').classList.add('active');
+      if (currentPlayer) startMovementLoop();
+    }
+    if (screenId === 'leaderboardScreen') document.getElementById('tabLeaderboard').classList.add('active');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+  }
+</script>
+
+
+</body>
+</html>
